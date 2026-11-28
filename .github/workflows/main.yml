@@ -2,11 +2,18 @@ name: Build Android APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'docs/**'
+      - 'lib/**'
+      - 'pubspec.yaml'
+      - '.github/workflows/main.yml'
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -25,9 +32,36 @@ jobs:
       - name: Generate Android Project
         run: flutter create . --platforms=android --org=com.b2beruf.app
 
-      - name: Fix Android Gradle Min SDK
+      - name: Configure Android Manifest and Gradle
         run: |
-          sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 21/g' android/app/build.gradle || true
+          python3 - << 'PY'
+          from pathlib import Path
+          import re
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          text = manifest.read_text()
+          if "android.permission.INTERNET" not in text:
+              text = text.replace(
+                  "<application",
+                  '    <uses-permission android:name="android.permission.INTERNET"/>\n    <application',
+                  1,
+              )
+          if "android:usesCleartextTraffic" not in text:
+              text = text.replace(
+                  "<application",
+                  '<application android:usesCleartextTraffic="true"',
+                  1,
+              )
+          text = re.sub(r'android:label="[^"]+"', 'android:label="DTB B2 Beruf"', text, count=1)
+          manifest.write_text(text)
+
+          for gradle_path in [Path("android/app/build.gradle"), Path("android/app/build.gradle.kts")]:
+              if gradle_path.exists():
+                  g = gradle_path.read_text()
+                  g = g.replace("minSdkVersion flutter.minSdkVersion", "minSdkVersion 21")
+                  g = g.replace("minSdk = flutter.minSdkVersion", "minSdk = 21")
+                  gradle_path.write_text(g)
+          PY
 
       - name: Install dependencies
         run: flutter pub get

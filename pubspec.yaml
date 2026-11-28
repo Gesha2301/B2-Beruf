@@ -1,7 +1,7 @@
 name: b2_cards
-description: "B2 Beruf Flashcards App"
+description: "DTB B2 Beruf Exam Trainer"
 publish_to: 'none'
-version: 1.0.0+1
+version: 2.0.0+2
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
@@ -9,18 +9,19 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  shared_preferences: ^2.2.2
-  cupertino_icons: ^1.0.6
-  audioplayers: ^6.1.0
+  webview_flutter: ^4.10.0
+  webview_flutter_android: ^4.0.0
   flutter_tts: ^4.2.2
+  url_launcher: ^6.3.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^3.0.0
+  flutter_lints: ^4.0.0
 
 flutter:
   uses-material-design: true
   assets:
-    - assets/cards.json
-    - assets/audio/
+    - docs/
+    - docs/assets/
+    - docs/audio/
