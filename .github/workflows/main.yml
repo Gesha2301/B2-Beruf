@@ -5,14 +5,6 @@ on:
   push:
     branches:
       - main
-    paths:
-      - 'docs/**'
-      - 'lib/**'
-      - 'pubspec.yaml'
-      - '.github/workflows/main.yml'
-
-permissions:
-  contents: write
 
 jobs:
   build:
@@ -36,108 +28,7 @@ jobs:
         run: flutter create . --platforms=android --org=com.b2beruf.app
 
       - name: Configure Android Manifest and Gradle
-        run: |
-          python3 - << 'PY'
-          import re
-          from pathlib import Path
-
-          # 1. Update AndroidManifest.xml
-          manifest = Path("android/app/src/main/AndroidManifest.xml")
-          if manifest.exists():
-              text = manifest.read_text()
-              if "android.permission.INTERNET" not in text:
-                  text = text.replace(
-                      "<application",
-                      '    <uses-permission android:name="android.permission.INTERNET"/>\n    <application',
-                      1,
-                  )
-              if "android:usesCleartextTraffic" not in text:
-                  text = text.replace(
-                      "<application",
-                      '<application android:usesCleartextTraffic="true"',
-                      1,
-                  )
-              text = re.sub(r'android:label="[^"]+"', 'android:label="DTB B2 Beruf"', text, count=1)
-              manifest.write_text(text)
-
-          # 2. Update gradle.properties to disable lint checks
-          props = Path("android/gradle.properties")
-          props_text = props.read_text() if props.exists() else ""
-          props_text += "\nandroid.lintOptions.checkReleaseBuilds=false\nandroid.lintOptions.abortOnError=false\norg.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=512m\n"
-          props.write_text(props_text)
-
-          # 3. Update android/app/build.gradle or build.gradle.kts
-          for gradle_path in [Path("android/app/build.gradle"), Path("android/app/build.gradle.kts")]:
-              if gradle_path.exists():
-                  g = gradle_path.read_text()
-                  g = g.replace("minSdkVersion flutter.minSdkVersion", "minSdkVersion 21")
-                  g = g.replace("minSdk = flutter.minSdkVersion", "minSdk = 21")
-                  if gradle_path.suffix == ".kts":
-                      lint_cfg = """
-    lint {
-        abortOnError = false
-        checkReleaseBuilds = false
-        ignoreWarnings = true
-        checkDependencies = false
-    }
-"""
-                      disable_tasks = """
-tasks.configureEach {
-    if (name.contains("lint", ignoreCase = true)) {
-        enabled = false
-    }
-}
-"""
-                  else:
-                      lint_cfg = """
-    lintOptions {
-        abortOnError false
-        checkReleaseBuilds false
-        ignoreWarnings true
-        checkDependencies false
-    }
-"""
-                      disable_tasks = """
-tasks.configureEach {
-    if (name.toLowerCase().contains("lint")) {
-        enabled = false
-    }
-}
-"""
-                  if "abortOnError" not in g:
-                      g = re.sub(r'(android\s*\{)', r'\1\n' + lint_cfg, g, count=1)
-                  if 'contains("lint"' not in g and 'contains("lint")' not in g:
-                      g += "\n" + disable_tasks
-                  gradle_path.write_text(g)
-
-          # 4. Update root android/build.gradle or build.gradle.kts to disable lint in all subprojects
-          for root_gradle in [Path("android/build.gradle"), Path("android/build.gradle.kts")]:
-              if root_gradle.exists():
-                  rg = root_gradle.read_text()
-                  if root_gradle.suffix == ".kts":
-                      hook = """
-subprojects {
-    tasks.configureEach {
-        if (name.contains("lint", ignoreCase = true)) {
-            enabled = false
-        }
-    }
-}
-"""
-                  else:
-                      hook = """
-subprojects {
-    tasks.configureEach {
-        if (name.toLowerCase().contains("lint")) {
-            enabled = false
-        }
-    }
-}
-"""
-                  if 'contains("lint"' not in rg and 'contains("lint")' not in rg:
-                      rg += "\n" + hook
-                      root_gradle.write_text(rg)
-          PY
+        run: python3 scripts/setup_android.py
 
       - name: Install dependencies
         run: flutter pub get
@@ -150,10 +41,3 @@ subprojects {
         with:
           name: app-release
           path: build/app/outputs/flutter-apk/app-release.apk
-
-      - name: Publish GitHub Release
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release view v2.0.0 && gh release upload v2.0.0 build/app/outputs/flutter-apk/app-release.apk --clobber || gh release create v2.0.0 build/app/outputs/flutter-apk/app-release.apk --title "DTB B2 Beruf v2.0 (Android APK)" --notes "Официальный тренажёр DTB B2 Beruf: оригинальные аудиозаписи с Google Диска, 8 тем, Telefonnotiz, Modelltest и адаптация под смартфоны и планшеты."
